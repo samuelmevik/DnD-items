@@ -9,5 +9,5 @@ export default defineConfig({
       "@": path.resolve(__dirname, "./src"),
     },
   },
-  base: "https://justdnd.com/",
+  base: "https://items.justdnd.com/",
 });
