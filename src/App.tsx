@@ -5,8 +5,6 @@ import {
   useMemo,
   useRef,
   useState,
-  lazy,
-  Suspense,
 } from "react";
 import { Check, Scroll, Dices, Sparkles, RotateCcw } from "lucide-react";
 import { highestPrice, Item, items, lowestPrice } from "./data/items";
@@ -62,12 +60,6 @@ import { CompareDialog } from "./components/CompareDialog";
 import { QuickDiceTray } from "./components/QuickDiceTray";
 import { RandomLootDialog } from "./components/RandomLootDialog";
 import { KeyboardShortcutsDialog } from "./components/KeyboardShortcutsDialog";
-import type { ParsedFilterAction } from "./lib/ai/types";
-const AiAssistantDialog = lazy(() =>
-  import("./components/AiAssistant/AiAssistantDialog").then((m) => ({
-    default: m.AiAssistantDialog,
-  })),
-);
 
 // Bundled background images — Vite resolves these to hashed URLs at build
 // time, so they ship with the site for every visitor. Replace these two
@@ -172,8 +164,6 @@ function App() {
   const [randomLootOpen, setRandomLootOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const [aiAssistantOpen, setAiAssistantOpen] = useState(false);
-  const [aiAssistantInitialPrompt, setAiAssistantInitialPrompt] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const showToast = useCallback((msg: string) => {
@@ -308,32 +298,6 @@ function App() {
       showToast(`🎲 ${roll.expression}: ${roll.breakdown}`);
     },
     [showToast],
-  );
-
-  const handleClearAiInitialPrompt = useCallback(() => {
-    setAiAssistantInitialPrompt(null);
-  }, []);
-
-  const handleAskAiAboutItem = useCallback(
-    (item: Item) => {
-      handleSelectItem(null);
-      setAiAssistantInitialPrompt(
-        `What are the tactical synergies, rule adjudications, and creative uses for ${item.name}?`,
-      );
-      setAiAssistantOpen(true);
-    },
-    [handleSelectItem],
-  );
-
-  const handleAskAiAboutSpell = useCallback(
-    (spell: Spell) => {
-      handleSelectSpell(null);
-      setAiAssistantInitialPrompt(
-        `What are the tactical synergies, rule adjudications, and creative uses for the spell ${spell.name}?`,
-      );
-      setAiAssistantOpen(true);
-    },
-    [handleSelectSpell],
   );
 
   // Active list metrics (gold total & attunement budget)
@@ -514,76 +478,6 @@ function App() {
     showToast,
   ]);
 
-  const handleApplyAiFilters = useCallback(
-    (action: ParsedFilterAction) => {
-      setSmartFilterRevertSnapshot({
-        tab: activeTab,
-        itemState: { ...state },
-        spellState: { ...spellState },
-        searchTerm,
-        appliedLabels: [action.title || "AI Filters"],
-      });
-
-      if (action.targetTab !== activeTab) {
-        handleTabChange(action.targetTab);
-      }
-
-      if (action.targetTab === "items") {
-        const itemPatch: Partial<FilterState> = {
-          ...(action.rarities ? { rarities: action.rarities } : {}),
-          ...(action.categories ? { categories: action.categories } : {}),
-          ...(action.attunement ? { attunement: action.attunement } : {}),
-          ...(typeof action.minPrice === "number" ? { minPrice: action.minPrice } : {}),
-          ...(typeof action.maxPrice === "number" ? { maxPrice: action.maxPrice } : {}),
-          search: action.search || "",
-        };
-        updateState(itemPatch);
-      } else {
-        const spellPatch: Partial<SpellFilterState> = {
-          ...(action.levels ? { levels: action.levels } : {}),
-          ...(action.schools ? { schools: action.schools } : {}),
-          ...(action.classes ? { classes: action.classes } : {}),
-          ...(action.castingTimes
-            ? { castingTimes: action.castingTimes as unknown as SpellFilterState["castingTimes"] }
-            : {}),
-          ...(action.ritualOnly !== undefined ? { ritualOnly: action.ritualOnly } : {}),
-          ...(action.concentrationOnly !== undefined ? { concentrationOnly: action.concentrationOnly } : {}),
-          search: action.search || "",
-        };
-        updateSpellState(spellPatch);
-      }
-
-      setAiAssistantOpen(false);
-      showToast(
-        `🎯 Applied filters: ${action.title || "AI Filters"} in ${
-          action.targetTab === "items" ? "Items" : "Spells"
-        } compendium!`,
-      );
-    },
-    [
-      activeTab,
-      state,
-      spellState,
-      searchTerm,
-      handleTabChange,
-      updateState,
-      updateSpellState,
-      showToast,
-    ],
-  );
-
-  const handleOpenAiFilter = useCallback(
-    (tab: CatalogTab = activeTab) => {
-      const prompt =
-        tab === "items"
-          ? "Suggest items matching: "
-          : "Suggest spells matching: ";
-      setAiAssistantInitialPrompt(prompt);
-      setAiAssistantOpen(true);
-    },
-    [activeTab],
-  );
-
   const handleFavoritesToggle = useCallback(() => {
     if (isViewingShared) {
       // If viewing shared, dismissing or toggling returns to all items
@@ -713,9 +607,6 @@ function App() {
       } else if (e.key === "c" || e.key === "C") {
         e.preventDefault();
         setCompareModalOpen(true);
-      } else if (e.key === "j" || e.key === "J") {
-        e.preventDefault();
-        setAiAssistantOpen((prev) => !prev);
       } else if (e.key === "?") {
         e.preventDefault();
         setShortcutsOpen((prev) => !prev);
@@ -791,7 +682,6 @@ function App() {
         onTabChange={handleTabChange}
         onOpenDiceTray={() => setDiceTrayOpen((prev) => !prev)}
         onOpenRandomLoot={() => setRandomLootOpen(true)}
-        onOpenAiAssistant={() => setAiAssistantOpen(true)}
         onOpenHistory={() => setHistoryOpen(true)}
         recentCount={recentViews.length}
         onOpenShortcuts={() => setShortcutsOpen(true)}
@@ -829,7 +719,6 @@ function App() {
             priceBounds={[lowestPrice, highestPrice]}
             mobileOpen={mobileFiltersOpen}
             onMobileOpenChange={setMobileFiltersOpen}
-            onAskAiFilter={() => handleOpenAiFilter("items")}
           />
         ) : (
           <SpellFilterSidebar
@@ -839,7 +728,6 @@ function App() {
             favorites={effectiveSpellFavorites}
             mobileOpen={mobileFiltersOpen}
             onMobileOpenChange={setMobileFiltersOpen}
-            onAskAiFilter={() => handleOpenAiFilter("spells")}
           />
         )}
 
@@ -892,7 +780,6 @@ function App() {
                     : undefined
                 }
                 onOpenRandomLoot={() => setRandomLootOpen(true)}
-                onAskAiFilter={() => handleOpenAiFilter("items")}
               />
 
               <ActiveFilterChips
@@ -903,7 +790,6 @@ function App() {
                 onClearAll={handleClearFilters}
                 onRevert={handleRevertSmartFilters}
                 canRevert={Boolean(smartFilterRevertSnapshot)}
-                onAskAiFilter={() => handleOpenAiFilter("items")}
               />
 
               {filteredItems.length === 0 ? (
@@ -965,7 +851,6 @@ function App() {
                 viewMode={viewMode}
                 onViewModeChange={handleViewModeChange}
                 onOpenRandomLoot={() => setRandomLootOpen(true)}
-                onAskAiFilter={() => handleOpenAiFilter("spells")}
               />
 
               <ActiveFilterChips
@@ -975,7 +860,6 @@ function App() {
                 onClearAll={handleClearFilters}
                 onRevert={handleRevertSmartFilters}
                 canRevert={Boolean(smartFilterRevertSnapshot)}
-                onAskAiFilter={() => handleOpenAiFilter("spells")}
               />
 
               {filteredSpells.length === 0 ? (
@@ -1044,7 +928,6 @@ function App() {
         onCreateList={createList}
         onRollDice={handleRollDice}
         onToast={showToast}
-        onAskAi={handleAskAiAboutItem}
       />
 
       {/* Spell Details Dialog with List management & comparison */}
@@ -1073,7 +956,6 @@ function App() {
         onCreateList={createList}
         onRollDice={handleRollDice}
         onToast={showToast}
-        onAskAi={handleAskAiAboutSpell}
       />
 
       {/* Full List Management Dialog */}
@@ -1172,46 +1054,6 @@ function App() {
         open={shortcutsOpen}
         onOpenChange={setShortcutsOpen}
       />
-
-      {/* WebGPU In-Browser AI Assistant (Lazy loaded on demand) */}
-      {aiAssistantOpen && (
-        <Suspense fallback={null}>
-          <AiAssistantDialog
-            open={aiAssistantOpen}
-            onOpenChange={(open) => {
-              setAiAssistantOpen(open);
-              if (!open) {
-                setAiAssistantInitialPrompt(null);
-              }
-            }}
-            initialPrompt={aiAssistantInitialPrompt}
-            onClearInitialPrompt={handleClearAiInitialPrompt}
-            onSelectItem={handleSelectItem}
-            onSelectSpell={handleSelectSpell}
-            onCreateList={(name, itemIds, spellIds) => {
-              const newList = createList(name, itemIds, spellIds);
-              setActiveListId(newList.id);
-            }}
-            onApplyFilters={handleApplyAiFilters}
-            onToast={showToast}
-          />
-        </Suspense>
-      )}
-
-      {/* Floating AI Assistant Trigger Pill */}
-      <button
-        type="button"
-        onClick={() => setAiAssistantOpen(true)}
-        title="Open WebGPU AI Assistant (Hotkey: J)"
-        aria-label="Open AI Assistant"
-        className="hover:bg-stone-850 fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] right-3.5 z-30 flex items-center gap-2 rounded-full border border-amber-500/50 bg-stone-900/90 px-3 py-2 text-xs font-semibold text-amber-300 shadow-xl backdrop-blur-md transition-all hover:scale-105 hover:border-amber-400 active:scale-95 md:bottom-5 md:right-5"
-      >
-        <Sparkles className="size-3.5 text-amber-400" />
-        <span className="hidden sm:inline">AI Assistant</span>
-        <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-bold uppercase text-amber-300">
-          WebGPU
-        </span>
-      </button>
 
       {/* Mobile Bottom Navigation & Search Bar */}
       <MobileBottomBar
